@@ -1,3 +1,4 @@
+import { formatQuoteValidityDate } from "../../modules/quotes/utils/quote-validity";
 import {
   Archive,
   ArchiveRestore,
@@ -196,7 +197,7 @@ const formatBranchPhones = (branch: SavedQuoteRecord["branch"]): string =>
 const getCommercialConditions = (quote: SavedQuoteRecord): string[] => {
   const configured = (quote.commercialConditions || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const fallback = ["PRECIOS: UNITARIOS MAS IVA.", "COTIZACION: DOLARES PAGADEROS AL TIPO DE CAMBIO DEL DIARIO OFICIAL EL DIA DE LA OPERACION.", "TIEMPO DE ENTREGA: EL MARCADO POR PARTIDA.", "MATERIALES COTIZADOS SUJETOS A PREVIA VENTA.", "PRECIOS SUJETOS A CAMBIO SIN PREVIO AVISO.", "NO SE ACEPTAN DEVOLUCIONES."];
-  return [`CONDICIONES DE PAGO: ${(quote.paymentTerms || "CONTADO").toUpperCase()}.`, `LUGAR DE ENTREGA: ${(quote.deliveryPlace || "POR DEFINIR").toUpperCase()}.`, ...(configured.length ? configured : fallback), `VIGENCIA ${quote.validityDays} DIAS.`];
+  return [`CONDICIONES DE PAGO: ${(quote.paymentTerms || "CONTADO").toUpperCase()}.`, `LUGAR DE ENTREGA: ${(quote.deliveryPlace || "POR DEFINIR").toUpperCase()}.`, ...(configured.length ? configured : fallback), `VÁLIDA HASTA: ${formatQuoteValidityDate(quote.validUntil)}.`];
 };
 
 const getDisplayCost = (
@@ -479,7 +480,7 @@ const QuotePrintableDocument = forwardRef<HTMLElement, QuotePrintableDocumentPro
 
           <div className="w-[2.35in] border-l-[3px] px-3 py-2 text-[9px]" style={{ borderColor: brand, backgroundColor: brandSoft }}>
             <div className="flex justify-between gap-4"><span className="font-semibold" style={{ color: ink }}>Fecha de emisión</span><span>{formatDate(quote.updatedAt || quote.createdAt)}</span></div>
-            <div className="mt-1.5 flex justify-between gap-4"><span className="font-semibold" style={{ color: ink }}>Válido hasta</span><span>{formatDate(quote.validUntil)}</span></div>
+            <div className="mt-1.5 flex justify-between gap-4"><span className="font-semibold" style={{ color: ink }}>Válida hasta</span><span>{formatQuoteValidityDate(quote.validUntil)}</span></div>
             <div className="mt-1.5 flex justify-between gap-4"><span className="font-semibold" style={{ color: ink }}>Moneda</span><span>{quote.currency}</span></div>
           </div>
         </section>
@@ -621,7 +622,7 @@ const QuotePrintableDocument = forwardRef<HTMLElement, QuotePrintableDocumentPro
               <span className="font-semibold">Fecha emisión:</span> {formatDate(quote.updatedAt || quote.createdAt)}
             </p>
             <p>
-              <span className="font-semibold">Vigencia:</span> {quote.validityDays} dias naturales
+              <span className="font-semibold">Válida hasta:</span> {formatQuoteValidityDate(quote.validUntil)}
             </p>
             <p>
               <span className="font-semibold">Moneda:</span> {quote.currency}
@@ -2251,11 +2252,8 @@ export const QuoteDetailPage = () => {
         </div>
 
         <div>
-          <p className="text-xs font-semibold uppercase text-gray-500">Vigencia</p>
-          <p className="text-sm text-gray-700">
-            {quote.validityDays} dias
-            {quote.validUntil ? ` · vence ${formatDate(quote.validUntil)}` : ""}
-          </p>
+          <p className="text-xs font-semibold uppercase text-gray-500">Válida hasta</p>
+          <p className="text-sm text-gray-700">{formatQuoteValidityDate(quote.validUntil)}</p>
         </div>
 
         <div>

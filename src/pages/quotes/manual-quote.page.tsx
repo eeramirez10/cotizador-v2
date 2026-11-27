@@ -1,3 +1,4 @@
+import { getQuoteValidityError, getQuoteValidityRange } from "../../modules/quotes/utils/quote-validity";
 import { CustomerReferenceField } from "./customer-reference-field";
 import { ChevronDown, ChevronUp, FileCheck2, FileText, FileUp, LayoutList, ListOrdered, Loader2, MessageSquare, MessageSquareText, MoreHorizontal, Paperclip, Pencil, Plus, Rows3, RotateCcw, Search, ShoppingCart, Trash2, Unlink2, X } from "lucide-react";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
@@ -260,7 +261,7 @@ export const ManualQuotePage = ({ entryMode = "SYSTEM" }: { entryMode?: "SYSTEM"
   const setDeliveryPlace = useManualQuoteStore((state) => state.setDeliveryPlace);
   const setPaymentTerms = useManualQuoteStore((state) => state.setPaymentTerms);
   const setCommercialConditions = useManualQuoteStore((state) => state.setCommercialConditions);
-  const setValidityDays = useManualQuoteStore((state) => state.setValidityDays);
+  const setValidUntil = useManualQuoteStore((state) => state.setValidUntil);
   const setSourceChannel = useManualQuoteStore((state) => state.setSourceChannel);
   const setOriginalQuoteDate = useManualQuoteStore((state) => state.setOriginalQuoteDate);
   const setProvidedBy = useManualQuoteStore((state) => state.setProvidedBy);
@@ -285,7 +286,6 @@ export const ManualQuotePage = ({ entryMode = "SYSTEM" }: { entryMode?: "SYSTEM"
   const subtotal = useManualQuoteStore((state) => state.subtotal);
   const tax = useManualQuoteStore((state) => state.tax);
   const total = useManualQuoteStore((state) => state.total);
-  const validityCatalog = useQuoteCatalogs("VALIDITY_DAYS");
   const paymentCatalog = useQuoteCatalogs("PAYMENT_TERMS");
   const commercialCatalog = useQuoteCatalogs("COMMERCIAL_CONDITIONS");
   const deliveryCatalog = useQuoteCatalogs("DELIVERY_TIME");
@@ -419,12 +419,8 @@ export const ManualQuotePage = ({ entryMode = "SYSTEM" }: { entryMode?: "SYSTEM"
     if (!current || options.some((option) => option.value === current)) return options;
     return [{ id: "current-payment", label: current, value: current } as (typeof options)[number], ...options];
   }, [draft.paymentTerms, paymentCatalog.data]);
-  const validityDaysOptions = useMemo(() => {
-    const options = validityCatalog.data || [];
-    if (!draft.validityDays) return options;
-    if (options.some((option) => option.numericValue === draft.validityDays)) return options;
-    return [{ id: "current-validity", label: `${draft.validityDays} días`, numericValue: draft.validityDays } as (typeof options)[number], ...options];
-  }, [draft.validityDays, validityCatalog.data]);
+  const validityRange = getQuoteValidityRange(draft);
+  const validityError = draft.validUntil ? getQuoteValidityError(draft) : undefined;
   const commercialConditionsOptions = useMemo(() => {
     const current = (draft.commercialConditions || "").trim();
     const options = commercialCatalog.data || [];
@@ -673,6 +669,7 @@ export const ManualQuotePage = ({ entryMode = "SYSTEM" }: { entryMode?: "SYSTEM"
     requireSourceChannel?: boolean;
     requireCompletedItems?: boolean;
     requireCommercialConditions?: boolean;
+    submitting?: boolean;
   }) => {
     if (!draft.client) {
       notifier.warning("Selecciona un cliente antes de guardar la cotización.");
@@ -684,8 +681,10 @@ export const ManualQuotePage = ({ entryMode = "SYSTEM" }: { entryMode?: "SYSTEM"
       return false;
     }
 
-    if (!Number.isFinite(draft.validityDays) || draft.validityDays <= 0) {
-      notifier.warning("Selecciona la vigencia antes de guardar la cotización.");
+    const dateError = getQuoteValidityError(draft, options?.submitting);
+    if (dateError) {
+      setShowCompactQuoteDetails(true);
+      notifier.warning(dateError);
       return false;
     }
 
@@ -880,6 +879,7 @@ export const ManualQuotePage = ({ entryMode = "SYSTEM" }: { entryMode?: "SYSTEM"
       requireSourceChannel: true,
       requireCompletedItems: true,
       requireCommercialConditions: true,
+      submitting: true,
     })) return;
 
     try {
@@ -1502,23 +1502,23 @@ export const ManualQuotePage = ({ entryMode = "SYSTEM" }: { entryMode?: "SYSTEM"
           </p>
         </div>
 
-        <div className={`${isCompactView && !showCompactQuoteDetails ? "hidden" : ""} ${isCompactView ? "lg:col-span-2" : ""}`}>
-          <label className={`${isCompactView ? "flex h-4 items-center text-[9px]" : "text-xs"} font-semibold uppercase text-gray-500`} htmlFor="validityDays">
-            Vigencia *
+        <div className={isCompactView ? "min-w-0 lg:col-span-2" : "min-w-0"}>
+          <label className={`${isCompactView ? "flex h-4 items-center text-[9px]" : "text-xs"} font-semibold uppercase text-gray-500`} htmlFor="validUntil">
+            Válida hasta *
           </label>
-          <select
-            id="validityDays"
-            value={draft.validityDays}
-            onChange={(event) => setValidityDays(Number(event.target.value))}
-            className={`mt-1 w-full rounded-md border px-2 text-gray-700 ${draft.validityDays > 0 ? "border-gray-300" : "border-amber-400 bg-amber-50"} ${isCompactView ? "h-7 py-1 text-xs" : "py-1.5 text-sm"}`}
-          >
-            <option value={0}>Selecciona vigencia</option>
-            {validityDaysOptions.map((option) => (
-              <option key={option.id} value={option.numericValue || 0}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          <input
+            id="validUntil"
+            type="date"
+            required
+            min={validityRange.min || undefined}
+            max={validityRange.max || undefined}
+            value={draft.validUntil}
+            onChange={(event) => setValidUntil(event.target.value)}
+            aria-invalid={Boolean(validityError)}
+            aria-describedby={validityError ? "quote-validity-error" : undefined}
+            className={`mt-1 w-full rounded-md border px-2 text-gray-700 ${draft.validUntil && !validityError ? "border-gray-300" : "border-amber-400 bg-amber-50"} ${isCompactView ? "h-7 py-1 text-xs" : "py-1.5 text-sm"}`}
+          />
+          {validityError && <p id="quote-validity-error" className="mt-1 text-xs text-amber-800">{validityError}</p>}
         </div>
 
         <div className={`${isCompactView && !showCompactQuoteDetails ? "hidden" : ""} ${isCompactView ? "lg:col-span-3" : "lg:col-span-2"}`}>

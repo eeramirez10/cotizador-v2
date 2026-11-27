@@ -1,3 +1,4 @@
+import { legacyQuoteValidityDate } from "../../modules/quotes/utils/quote-validity";
 import { applyExtractedCustomerReference } from "../../modules/quotes/utils/customer-reference";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
@@ -131,6 +132,8 @@ type EmptyProcurementPrequoteData = Omit<ProcurementPrequoteData, "sellerCostSou
   sellerCostSource: SellerCostSource | null;
 };
 
+type SavedQuoteValidity = { validUntil: string; captureMethod: QuoteCaptureMethod; originalQuoteDate: string };
+
 export interface ManualQuoteDraft {
   customerReference: string;
   detectedCustomerReference: string | null;
@@ -145,7 +148,8 @@ export interface ManualQuoteDraft {
   deliveryPlace: string;
   paymentTerms: string;
   commercialConditions: string;
-  validityDays: number;
+  validUntil: string;
+  savedValidity: SavedQuoteValidity | null;
   sourceChannel: QuoteSourceChannel;
   whatsappLeadId: string | null;
   captureMethod: QuoteCaptureMethod;
@@ -178,7 +182,7 @@ interface StoredQuote {
   deliveryPlace: string;
   paymentTerms: string;
   commercialConditions: string;
-  validityDays: number;
+  validUntil?: string;
   sourceChannel: QuoteSourceChannel;
   whatsappLeadId: string | null;
   captureMethod: QuoteCaptureMethod;
@@ -219,7 +223,7 @@ interface HydrateQuoteInput {
   deliveryPlace: string;
   paymentTerms: string;
   commercialConditions: string | null;
-  validityDays: number;
+  validUntil: string;
   sourceChannel: QuoteSourceChannel;
   whatsappLeadId: string | null;
   captureMethod: QuoteCaptureMethod;
@@ -237,7 +241,7 @@ interface ManualQuoteState {
   setDeliveryPlace: (deliveryPlace: string) => void;
   setPaymentTerms: (paymentTerms: string) => void;
   setCommercialConditions: (commercialConditions: string) => void;
-  setValidityDays: (validityDays: number) => void;
+  setValidUntil: (validUntil: string) => void;
   setSourceChannel: (sourceChannel: QuoteSourceChannel) => void;
   setWhatsAppLeadId: (whatsappLeadId: string | null) => void;
   setOriginalQuoteDate: (originalQuoteDate: string) => void;
@@ -334,7 +338,8 @@ const newDraft = (): ManualQuoteDraft => ({
   commercialConditions: "",
   customerReference: "",
   detectedCustomerReference: null,
-  validityDays: 0,
+  validUntil: "",
+  savedValidity: null,
   sourceChannel: "UNSPECIFIED",
   whatsappLeadId: null,
   captureMethod: "SYSTEM",
@@ -642,13 +647,8 @@ export const useManualQuoteStore = create<ManualQuoteState>()(persist((set, get)
   setCommercialConditions: (commercialConditions) =>
     set((state) => ({ draft: { ...state.draft, commercialConditions } })),
 
-  setValidityDays: (validityDays) =>
-    set((state) => ({
-      draft: {
-        ...state.draft,
-        validityDays,
-      },
-    })),
+  setValidUntil: (validUntil) =>
+    set((state) => ({ draft: { ...state.draft, validUntil } })),
 
   setSourceChannel: (sourceChannel) =>
     set((state) => ({
@@ -1112,7 +1112,8 @@ export const useManualQuoteStore = create<ManualQuoteState>()(persist((set, get)
           commercialConditions: quote.commercialConditions || "",
           customerReference: quote.customerReference ?? "",
           detectedCustomerReference: null,
-          validityDays: quote.validityDays,
+          validUntil: quote.validUntil,
+          savedValidity: { validUntil: quote.validUntil, captureMethod: quote.captureMethod, originalQuoteDate: quote.originalQuoteDate || "" },
           sourceChannel: quote.sourceChannel || "UNSPECIFIED",
           whatsappLeadId: quote.whatsappLeadId || null,
           captureMethod: quote.captureMethod || "SYSTEM",
@@ -1196,7 +1197,8 @@ export const useManualQuoteStore = create<ManualQuoteState>()(persist((set, get)
         commercialConditions: stored.commercialConditions || "",
         customerReference: stored.customerReference ?? "",
         detectedCustomerReference: null,
-        validityDays: Number.isFinite(stored.validityDays) && stored.validityDays > 0 ? stored.validityDays : 10,
+        validUntil: stored.validUntil ?? "",
+        savedValidity: stored.validUntil ? { validUntil: stored.validUntil, captureMethod: stored.captureMethod, originalQuoteDate: stored.originalQuoteDate || "" } : null,
         sourceChannel: stored.sourceChannel || "UNSPECIFIED",
         whatsappLeadId: stored.whatsappLeadId || null,
         captureMethod: stored.captureMethod || "SYSTEM",
@@ -1248,7 +1250,7 @@ export const useManualQuoteStore = create<ManualQuoteState>()(persist((set, get)
       paymentTerms: state.draft.paymentTerms,
       commercialConditions: state.draft.commercialConditions,
       customerReference: state.draft.customerReference.trim() || null,
-      validityDays: state.draft.validityDays,
+      validUntil: state.draft.validUntil,
       sourceChannel: state.draft.sourceChannel,
       whatsappLeadId: state.draft.whatsappLeadId,
       captureMethod: state.draft.captureMethod,
@@ -1281,11 +1283,13 @@ export const useManualQuoteStore = create<ManualQuoteState>()(persist((set, get)
   name: "cotizador-v2-manual-quote-draft",
   partialize: (state) => ({ draft: state.draft }),
   merge: (persistedState, currentState) => {
-    const persisted = persistedState as Partial<ManualQuoteState>;
+    const persisted = persistedState as { draft?: ManualQuoteDraft & { validityDays?: number } };
     if (!persisted.draft) return currentState;
 
     const migratedDraft = {
       ...persisted.draft,
+      validUntil: persisted.draft.validUntil ?? legacyQuoteValidityDate(persisted.draft.exchangeRateDate, persisted.draft.validityDays),
+      savedValidity: persisted.draft.savedValidity ?? null,
       customerReference: persisted.draft.customerReference ?? "",
       detectedCustomerReference: persisted.draft.detectedCustomerReference ?? null,
       items: persisted.draft.items.map((item) => {

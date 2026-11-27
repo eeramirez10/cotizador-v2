@@ -1,3 +1,4 @@
+import { formatQuoteValidityDate } from "../utils/quote-validity";
 import axios from "axios";
 import type { Client } from "../../clients/types/client.types";
 import { coreHttpClient } from "../../core/services/http/core-http.client";
@@ -576,7 +577,7 @@ const mapApiQuoteToSavedRecord = (apiQuote: ApiQuote): SavedQuoteRecord => {
     paymentTerms: apiQuote.paymentTerms || "CONTADO",
     commercialConditions: apiQuote.commercialConditions || null,
     customerReference: apiQuote.customerReference ?? null,
-    validityDays: apiQuote.validityDays || 10,
+    validityDays: apiQuote.validityDays,
     sourceChannel: apiQuote.sourceChannel || "UNSPECIFIED",
     whatsappLeadId: apiQuote.whatsappLeadId || null,
     captureMethod: apiQuote.captureMethod || "SYSTEM",
@@ -710,7 +711,7 @@ const toQuote = (stored: SavedQuoteRecord): Quote => ({
   summary:
     `Entrega: ${stored.deliveryPlace || "Por definir"} · ` +
     `Pago: ${stored.paymentTerms || "CONTADO"} · ` +
-    `Vigencia: ${stored.validityDays || 10} días`,
+    `Válida hasta: ${formatQuoteValidityDate(stored.validUntil)}`,
   customer: stored.client
     ? {
         id: stored.client.id,
@@ -1123,7 +1124,7 @@ export class QuotesService {
         paymentTerms: draft.paymentTerms,
         commercialConditions: draft.commercialConditions || null,
         customerReference: draft.customerReference?.trim() || null,
-        validityDays: draft.validityDays,
+        validUntil: draft.validUntil,
         origin,
         sourceChannel: draft.sourceChannel,
         whatsappLeadId: draft.whatsappLeadId,

@@ -32,6 +32,27 @@ const extracted = [{
   unidad_original: "toneladas", unidad_normalizada: "TON", idioma: "es", requiere_revision: false,
 }];
 
+test("validity starts blank, survives switching FX and is restored exactly from a saved quote", async () => {
+  store.getState().clearDraft();
+  assert.equal(store.getState().draft.validUntil, "");
+  store.getState().setValidUntil("2026-12-01");
+  store.getState().setExchangeRate(19.25);
+  assert.equal(store.getState().draft.validUntil, "2026-12-01");
+  await store.persist.rehydrate();
+  assert.equal(store.getState().draft.validUntil, "2026-12-01");
+
+  store.getState().hydrateDraftFromQuote({
+    quoteId: "quote", quoteDraftId: "draft", status: "BORRADOR", currency: "MXN", exchangeRate: 18,
+    taxRate: 0.16, deliveryPlace: "", paymentTerms: "CONTADO", captureMethod: "SYSTEM", originalQuoteDate: "",
+    validUntil: "2026-11-27", items: [], client: null,
+  });
+  assert.equal(store.getState().draft.validUntil, "2026-11-27");
+  assert.equal(store.getState().draft.savedValidity.validUntil, "2026-11-27");
+  store.getState().setValidUntil("");
+  await store.persist.rehydrate();
+  assert.equal(store.getState().draft.validUntil, "");
+});
+
 test("an extracted reference is editable, persisted, and does not overwrite a manual reference", () => {
   store.getState().clearDraft();
   store.getState().setItemsFromExtraction(extracted, "RFQ-007");
